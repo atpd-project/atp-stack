@@ -221,9 +221,11 @@ http {{
     run_cmd([shoes_bin, "check", str(shoes_cfg)])
 
     shoes_log = open(workdir / "shoes_upstream.log", "w")
+    shoes_env = os.environ.copy()
+    shoes_env.setdefault("RUST_LOG", "info,shoes::reality=debug")
     procs.append(subprocess.Popen(
         ns_cmd("ns_upstream", [shoes_bin, "--no-reload", str(shoes_cfg)]),
-        stdout=shoes_log, stderr=subprocess.STDOUT, text=True,
+        stdout=shoes_log, stderr=subprocess.STDOUT, text=True, env=shoes_env,
     ))
 
     deadline = time.monotonic() + 10.0
@@ -292,6 +294,7 @@ def write_honk_scenario_dae(path: Path, data_dir: Path, scenario: str, creds: di
     log_level: info
     data_dir: '{data_dir}'
     dial_mode: ip
+    tls_implementation: utls
     allow_insecure: true
     auto_config_kernel_parameter: true
     nfqueue_enable: true
@@ -569,13 +572,13 @@ def main() -> int:
         summary = render_summary(report)
         (args.out_dir / "interop-report.json").write_text(json.dumps(report, indent=2) + "\n")
         (args.out_dir / "interop-summary.md").write_text(summary)
+        print(summary)
+        return 0
+    finally:
         for fname in ("shoes_upstream.log", "nginx_err.log"):
             src = workdir / fname
             if src.is_file():
                 shutil.copy2(src, args.out_dir / fname)
-        print(summary)
-        return 0
-    finally:
         for p in upstream_procs:
             if p.poll() is None:
                 p.terminate()
