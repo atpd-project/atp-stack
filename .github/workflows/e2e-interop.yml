@@ -1,0 +1,91 @@
+name: Cross-repo honk <-> shoes E2E interop
+
+on:
+  workflow_dispatch:
+    inputs:
+      honk_ref:
+        description: "honk branch/tag"
+        type: string
+        default: "android"
+      shoes_ref:
+        description: "shoes branch/tag"
+        type: string
+        default: "dev"
+      atpd_ref:
+        description: "atpd branch/tag"
+        type: string
+        default: "main"
+      duration:
+        description: "Seconds per TCP/HTTP benchmark"
+        type: string
+        default: "8"
+  schedule:
+    - cron: "0 20 * * 0"
+
+jobs:
+  interop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout atp-stack
+        uses: actions/checkout@v4
+
+      - name: Checkout atpd, honk, shoes
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch "${{ github.event.inputs.atpd_ref || 'main' }}" https://github.com/atpd-project/atpd.git deps/atpd
+          git clone --depth 1 --branch "${{ github.event.inputs.honk_ref || 'android' }}" https://github.com/atpd-project/honk.git deps/honk
+          git clone --depth 1 --branch "${{ github.event.inputs.shoes_ref || 'dev' }}" https://github.com/atpd-project/shoes.git deps/shoes
+
+      - name: Install Rust toolchains & bpf-linker
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable,nightly
+          components: rust-src
+
+      - name: Install build, netns, and benchmark tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake pkg-config libclang-dev clang llvm \
+            iproute2 nftables iperf3 wrk nginx openssl python3
+          cargo install bpf-linker --locked
+
+      - name: Build honk-core (eBPF + Clash API)
+        working-directory: deps/honk
+        run: |
+          cargo +nightly build \
+            --manifest-path crates/honk-ebpf/Cargo.toml \
+            --target bpfel-unknown-none \
+            -Z build-std=core \
+            --release
+          export HONK_EBPF_OBJECT="$PWD/crates/honk-ebpf/target/bpfel-unknown-none/release/honk-ebpf"
+          cargo build --release -p honk-core --bin honk-core \
+            --no-default-features --features ebpf,jemalloc,rprx,clash-api,native-api
+
+      - name: Build shoes server
+        working-directory: deps/shoes
+        run: cargo build --release --bin shoes
+
+      - name: Build atpd daemon
+        working-directory: deps/atpd
+        run: cargo build --release --bin atpd
+
+      - name: Run isolated honk <-> shoes interop & throughput suite
+        run: |
+          sudo python3 scripts/interop-bench.py \
+            --honk-bin "$PWD/deps/honk/target/release/honk-core" \
+            --shoes-bin "$PWD/deps/shoes/target/release/shoes" \
+            --atpd-bin "$PWD/deps/atpd/target/release/atpd" \
+            --duration "${{ github.event.inputs.duration || '8' }}" \
+            --out-dir interop-out
+          cat interop-out/interop-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload interop artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: honk-shoes-interop-${{ github.run_id }}
+          path: interop-out/*
+          retention-days: 14

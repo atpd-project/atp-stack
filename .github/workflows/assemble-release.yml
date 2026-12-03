@@ -1,0 +1,65 @@
+name: Assemble stack release
+
+on:
+  workflow_dispatch:
+    inputs:
+      vps_arch:
+        description: "VPS architecture for shoes bundle"
+        type: choice
+        options: ["amd64", "arm64"]
+        default: "amd64"
+      publish_release:
+        description: "Publish GitHub release when triggered manually"
+        type: boolean
+        default: false
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate example paired templates
+        run: |
+          python3 scripts/pair.py \
+            --server-host edge.example.com \
+            --sub-url https://sub.example.com/snell.yaml \
+            --psk replace-with-at-least-12-byte-psk \
+            --uuid 00000000-0000-4000-8000-000000000001 \
+            --ss-password replace-with-ss-password \
+            --out-dir output/example
+
+      - name: Fetch verified upstream releases & assemble bundles
+        run: |
+          VPS_ARCH="${{ github.event.inputs.vps_arch || 'amd64' }}"
+          python3 scripts/assemble.py \
+            --arch "$VPS_ARCH" \
+            --pair-dir output/example \
+            --out-dir dist
+          ls -lh dist/
+          cat dist/SHA256SUMS
+
+      - name: Upload assembled bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: atp-stack-bundles
+          path: dist/*
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="snapshot-$(date -u +%Y%m%d-%H%M%S)"
+          fi
+          gh release create "$TAG" dist/* --title "atp-stack $TAG" --generate-notes

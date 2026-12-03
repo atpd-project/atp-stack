@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "organization": "atpd-project",
+  "components": {
+    "atpd": {
+      "repo": "atpd-project/atpd",
+      "tag": "v1.0.1-alpha.5",
+      "checksums": "sha256sums.txt",
+      "assets": {
+        "android-arm64": "atpd-1.0.1-alpha.5-android-arm64.tar.gz"
+      }
+    },
+    "honk": {
+      "repo": "atpd-project/honk",
+      "tag": "v0.1.0-beta.8",
+      "checksums": "SHA256SUMS",
+      "assets": {
+        "android-arm64": "honk-android-arm64.tar.gz"
+      }
+    },
+    "shoes": {
+      "repo": "atpd-project/shoes",
+      "tag": "v0.4.6",
+      "checksums": "SHA256SUMS",
+      "assets": {
+        "linux-amd64-deb": "shoes_0.4.6_amd64.deb",
+        "linux-arm64-deb": "shoes_0.4.6_arm64.deb"
+      }
+    }
+  }
+}

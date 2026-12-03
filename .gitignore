@@ -1,0 +1,9 @@
+dist/
+output/
+tmp/
+*.tar.gz
+*.zip
+*.deb
+__pycache__/
+*.pyc
+.pytest_cache/
