@@ -189,14 +189,25 @@ http {{
         snell_psk=psk,
         reality_port=REALITY_PORT,
         reality_sni="bench.internal",
-        reality_dest=f"{TARGET_IP}:443",
+        reality_dest="bench.internal:443",
         reality_priv_key=priv_key,
         reality_sid=reality_sid,
         vless_uuid=vless_uuid,
         ss_port=SS_PORT,
         ss_method=ss_method,
         ss_password=ss_password,
+    ).replace(
+        "  protocol:\n    type: tls\n    reality_targets:",
+        "  dns:\n    servers: bench-dns\n  protocol:\n    type: tls\n    reality_targets:",
+        1,
     )
+    dns_group_cfg = f"""
+- dns_group: bench-dns
+  hosts:
+    bench.internal:
+      - "{TARGET_IP}"
+  dns_servers: system
+"""
     tls_extra = f"""
 - address: "{UPSTREAM_IP}:{VLESS_TLS_PORT}"
   protocol:
@@ -217,7 +228,7 @@ http {{
     # Note: inside ns_upstream, target IP is 203.0.113.10 (routable RFC5737); rewrite SSRF block list
     # only keeps loopback/link-local blocked, so 203.0.113.10:80/5201 is allowed cleanly.
     shoes_cfg = workdir / "shoes_upstream.yaml"
-    shoes_cfg.write_text(base_yaml + tls_extra)
+    shoes_cfg.write_text(base_yaml + dns_group_cfg + tls_extra)
     run_cmd([shoes_bin, "check", str(shoes_cfg)])
 
     shoes_log = open(workdir / "shoes_upstream.log", "w")
